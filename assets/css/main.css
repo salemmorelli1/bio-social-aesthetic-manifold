@@ -392,7 +392,7 @@ h3 {
 }
 
 .view-tab.is-active span {
-  color: var(--cyan);
+  color: inherit;
 }
 
 .view-tab.is-active::after {
@@ -4631,4 +4631,60 @@ main {
 @media (max-width: 52rem) {
   .photo-readings { grid-template-columns: minmax(0, 1fr); }
   #dense-canvas { max-height: 37vh; }
+}
+
+/* Local style plan, portrait rubric and opt-in score comparison. */
+#recommendations { margin: 1rem 0; }
+#recommendations .surface-head, .plan-controls, .plan-select, #portrait-parts > div > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+#recommendations .surface-head, #portrait-parts > div > div { justify-content: space-between; }
+.plan-select { color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+.plan-select select { width: auto; max-width: 100%; font-size: 0.9rem; }
+#recommendations h3 { font-size: 1rem; margin: 0; line-height: 1.4; }
+#recommendations :is(p, article) { overflow-wrap: anywhere; }
+#recommendations p:not(.section-label) { margin: 0.5rem 0 0; font-size: 0.89rem; line-height: 1.6; }
+#recommendations p.guide-note { color: var(--muted); font-size: 0.82rem; }
+#style-tips {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 0.85rem;
+  margin: 1rem 0 0;
+}
+#style-tips article, .compare-plan, #retake-plan {
+  background: rgba(4, 12, 23, 0.52);
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  padding: clamp(0.85rem, 1.9vw, 1.35rem);
+}
+#style-tips article:first-child { background: rgba(78,216,236,0.07); border-color: rgba(78,216,236,0.34); }
+#style-tips .text-button { margin-top: 0.7rem; font-size: 0.82rem; }
+#style-tips .section-label { margin: 0 0 0.5rem; }
+.portrait-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 1.6rem;
+  margin: 1.5rem 0;
+  padding: 1.4rem 0 0;
+  border-top: 1px solid var(--line);
+}
+#recommendations #portrait-score { font: 620 clamp(1.55rem, 3vw, 2.55rem)/1.25 var(--mono); color: var(--mint); }
+#recommendations a.guide-note { color: var(--cyan); display: inline-block; margin-top: 0.8rem; text-decoration: underline; }
+#portrait-parts > div { padding-top: 0.7rem; font-size: 0.91rem; }
+#portrait-parts > div + div { border-top: 1px solid var(--line); margin-top: 0.7rem; }
+#portrait-parts span, #portrait-parts p strong, #score-change { color: var(--mint); font-weight: 600; }
+#portrait-parts p strong { margin-right: 0.25rem; }
+#recommendations #portrait-parts p { margin-top: 0.16rem; }
+.plan-controls { margin-top: 1rem; gap: 0.9rem; }
+#score-change:empty { display: none; }
+#retake-plan { padding: 0.8rem; font-size: 0.82rem; }
+#retake-plan strong { color: var(--cyan); }
+#retake-plan p { margin: 0.5rem 0 0; }
+#retake-plan p:last-child { color: var(--muted); }
+@media (max-width: 52rem) {
+  .portrait-grid { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .plan-select select { min-width: 0; }
 }

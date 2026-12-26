@@ -2,7 +2,7 @@
 
 const PYODIDE_VERSION = "314.0.6";
 const PYODIDE_INDEX_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
-const PYTHON_MODULES = ["analytics", "frontal_assessment", "dense_assessment", "reference_stats"];
+const PYTHON_MODULES = ["analytics", "frontal_assessment", "recommendations", "dense_assessment", "reference_stats"];
 const EXPECTED_COORDINATE_COUNT = 136;
 const MAX_INPUT_FILE_BYTES = 1024 * 1024;
 const MAX_PHOTO_FILE_BYTES = 20 * 1024 * 1024;
@@ -385,6 +385,7 @@ function clearPhotoWarpDisplay(message = "Upload a photo, then choose local anal
 function invalidatePhotoDerivedState(reason, imageChanged = true) {
   state.inputRevision += 1;
   if (imageChanged) state.reportUI?.clearTrace();
+  state.reportUI?.clearRetake();
   ui.captureFeedback.textContent = "";
   const photoWasActive = state.inputKind === "photo";
   state.photoAnalysisSource = null;
@@ -462,6 +463,7 @@ async function loadPhotoFile(file) {
 }
 
 function removePhoto() {
+  state.reportUI?.forgetPlan();
   state.photoLoadId += 1;
   state.photoInputImage = null;
   ui.distanceConfirmed.checked = false;
@@ -716,6 +718,7 @@ async function loadSimulatedDemo(demoKey, runAfterLoad = true) {
     state.photoLandmarks = null;
     state.photoDenseLandmarkCount = 0;
     state.photoReport = null;
+    state.reportUI?.forgetPlan();
     ui.captureFeedback.textContent = "";
 
     ui.demoButtons.forEach((button) => {
@@ -849,6 +852,7 @@ async function handleLandmarkFile(file) {
     state.photoLandmarks = null;
     state.photoDenseLandmarkCount = 0;
     state.photoReport = null;
+    state.reportUI?.forgetPlan();
     ui.captureFeedback.textContent = "";
 
     ui.demoButtons.forEach((button) => button.classList.remove("is-active"));
@@ -1223,6 +1227,7 @@ async function analyzePhotoLocally() {
   if (state.inputKind === "photo") invalidatePhotoDerivedState("Checking this photo again.", false);
   const revision = ++state.inputRevision;
   const stale = () => revision !== state.inputRevision;
+  state.reportUI?.clearRetake();
   ui.captureFeedback.textContent = "";
   state.photoWarpBusy = true;
   ui.analyzeButton.disabled = true;
@@ -1254,6 +1259,7 @@ async function analyzePhotoLocally() {
     }));
     ui.captureFeedback.textContent = state.reportUI.screenSummary(report);
     if (report.status === "retake") {
+      state.reportUI.showRetake(report);
       clearPhotoWarpDisplay("Capture check failed. See the retake guidance above.", "Retake");
       announce(ui.captureFeedback.textContent);
       return;
@@ -1655,7 +1661,7 @@ function getStudyContextMetadata() {
 function exportAnalysis() {
   if (!state.result || !state.assessment) return;
   const payload = {
-    export_schema_version: "1.2",
+    export_schema_version: "1.3",
     dense_assessment: state.inputKind === "photo" ? state.photoReport?.report ?? null : null,
     application: "bio-social-aesthetic-manifold",
     exported_at_utc: new Date().toISOString(),
@@ -1856,6 +1862,7 @@ async function startApplication() {
     call: callReportFunction,
     getImage: () => [state.photoInputImage, state.photoRotation],
     exportAnalysis,
+    choosePhoto: () => selectView("photo", true),
   });
   bindInterfaceEvents();
   resetPhotoTransform();

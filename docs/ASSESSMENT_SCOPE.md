@@ -2,7 +2,9 @@
 
 For the additional nine photo measurements, capture checks, manual tracing
 and optional reference statistics, read the [December photo protocol](PHOTO_MORPHOMETRICS.md).
-The first sections below describe the original eight measurements alone.
+The [style suggestions and portrait score](PHOTO_MORPHOMETRICS.md#recommendations)
+are separate photo features. The first sections below describe the original
+eight measurements alone.
 
 This is a research-oriented **measurement report**, not an attractiveness
 rating, a clinical report, or a substitute for a human-reviewed facial
@@ -17,7 +19,7 @@ The original 27-page APA report documents the synthetic Generalized
 Procrustes Analysis (GPA) engine. This addendum documents the **separate**
 `core/frontal_assessment.py` measurement module. Neither the simulated GPA
 reference distribution nor its 0–10 Geometric Displacement Index calibrates
-the frontal report. The latter contains no aesthetic target, rank, score,
+these eight measurements. They contain no aesthetic target, rank, score,
 population percentile, or comparison with an ideal face.
 
 ## What is observed

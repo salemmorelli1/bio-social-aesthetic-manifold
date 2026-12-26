@@ -10,7 +10,7 @@
     <meta name="apple-mobile-web-app-title" content="Shape Lab">
     <meta
       name="description"
-      content="A local-first facial measurement report and geometric morphometrics laboratory using opt-in 478-point landmarks. Frontal ratios are descriptive, never beauty scores."
+      content="Explore your facial proportions, try styling ideas and improve your portrait with a local 478-point facial assessment."
     >
     <meta name="theme-color" content="#050a12">
     <meta
@@ -52,8 +52,8 @@
     <div class="scope-strip" role="note">
       <span class="scope-strip__mark" aria-hidden="true">i</span>
       <p>
-        <strong>Local geometric demonstration.</strong> A photo is processed only after you choose
-        “Detect landmarks &amp; render warp”; pixels stay in this browser and no appearance rating is produced.
+        <strong>Private photo analysis.</strong> Choose “Detect landmarks &amp; render warp” for a portrait score and styling ideas.
+        Your image stays in this browser.
       </p>
     </div>
 
@@ -136,7 +136,7 @@
           </div>
           <div class="privacy-badge">
             <span aria-hidden="true">◎</span>
-            <div><strong>Local processing</strong><small>No upload or appearance score</small></div>
+            <div><strong>Local processing</strong><small>Local measurements and style tips</small></div>
           </div>
         </div>
 
@@ -207,7 +207,7 @@
           <aside class="photo-side">
             <section class="surface guide-card">
               <p class="section-label">Quick start</p>
-              <h2>From image to research data</h2>
+              <h2>Get your recommendations</h2>
               <ol class="step-list">
                 <li class="is-current">
                   <span>1</span>
@@ -219,7 +219,7 @@
                 </li>
                 <li>
                   <span>3</span>
-                  <div><strong>Review the assessment</strong><p>Select a measurement to see the landmarks on your photo. For thirds and a profile angle, open the tracing tool below.</p></div>
+                  <div><strong>Review the assessment</strong><p>Pick a styling goal and try the first suggestion. Pin your scores to compare with a second photo.</p></div>
                 </li>
               </ol>
               <button id="open-lab" class="button button--secondary button--full" type="button">
@@ -273,11 +273,10 @@
         <div class="page-intro page-intro--compact">
           <div>
             <p class="eyebrow">Frontal landmark assessment</p>
-            <h1>Measure features. <em>Explain the limits.</em></h1>
+            <h1>Explore your features. <em>Try a new look.</em></h1>
             <p>
-              A report-style view of eye spacing, visible facial proportions, and bilateral
-              landmark differences. These topics occur in modern facial-aesthetics analysis,
-              but this 2D demonstration has no fitted beauty model or universal ideal ratios.
+              Analyze a photo for a personal style plan and a breakdown of your portrait score.
+              Select a measurement below to see how it was calculated.
             </p>
           </div>
           <div class="lab-readiness"><small>Input provenance</small><strong id="assessment-provenance">Waiting for runtime</strong></div>
@@ -290,6 +289,40 @@
             <p id="assessment-intro">The local runtime will calculate illustrative measurements for Synthetic Sample A. Load a photo and explicitly detect its landmarks in the Shape Laboratory to measure a photo instead.</p>
           </div>
           <span id="assessment-status" class="state-label">Not run</span>
+        </section>
+
+        <section id="recommendations" class="surface assessment-section" aria-labelledby="plan-title" hidden>
+          <div class="surface-head">
+            <div><p class="section-label">Personal style</p><h2 id="plan-title">Your recommendations</h2></div>
+            <label class="plan-select">My goal <select id="style-goal"></select></label>
+          </div>
+          <p id="plan-basis" class="guide-note"></p>
+          <div id="style-tips" aria-live="polite"></div>
+          <div class="portrait-grid">
+            <div>
+              <p class="section-label">Frontal portrait score</p>
+              <h3 id="portrait-score"></h3>
+              <p class="guide-note">Four equally weighted photo checks. A higher score means a closer match to this headshot setup. Facial proportions and styling carry no points.</p>
+              <a class="guide-note" href="./docs/PHOTO_MORPHOMETRICS.md#recommendations" target="_blank" rel="noreferrer">How the score works ↗</a>
+            </div>
+            <div>
+              <h3 id="portrait-heading">How to raise your score</h3>
+              <div id="portrait-parts"></div>
+            </div>
+          </div>
+          <div class="compare-plan">
+            <div>
+              <h3>Compare two looks</h3>
+              <p class="guide-note">Rate how well this look fits your goal, then pin it. Try one change under the same conditions. Only the goal and pinned scores carry over when you replace the photo in this tab.</p>
+            </div>
+            <div class="plan-controls">
+              <label class="plan-select">My rating <select id="style-rating"><option value="">Optional</option></select></label>
+              <button id="pin-score" class="button button--secondary" type="button">Pin scores</button>
+              <button id="next-photo" class="button button--secondary" type="button">Try another photo</button>
+              <button id="forget-score" class="text-button" type="button" hidden>Clear comparison</button>
+            </div>
+            <p id="score-change" role="status"></p>
+          </div>
         </section>
 
         <section id="dense-panel" class="surface assessment-section" aria-labelledby="dense-title" hidden>
@@ -395,7 +428,7 @@
                 <span id="photo-analysis-status" class="state-label">No photo</span>
               </div>
               <p>
-                Face the lens with a relaxed expression. The screen checks eye and mouth movement and requires estimated yaw, pitch and roll each below 3° in magnitude.
+                Get your portrait score and styling suggestions. For personalized tips, face the lens with a relaxed expression. Each head angle must be under 3°.
               </p>
               <label class="capture-option"><input type="checkbox" id="distance-confirmed"> The photo was taken at least 1.5 m (5 ft) away.</label>
               <label class="capture-option"><input type="checkbox" id="allow-exploration"> Show exploratory measurements if a check fails. Cohort comparison stays off.</label>
@@ -403,6 +436,7 @@
                 Detect landmarks &amp; render warp <span aria-hidden="true">→</span>
               </button>
               <p id="capture-feedback" role="status"></p>
+              <div id="retake-plan" hidden></div>
               <small>First use downloads a verified MediaPipe model. Movement coefficients and the pose transform stay local. These checks cannot correct camera perspective.</small>
             </section>
 
@@ -774,6 +808,7 @@
                 <li>132 tangent coordinates and PCA summaries</li>
                 <li>Procrustes and regularized Mahalanobis distances</li>
                 <li>Descriptive residual shape vectors</li>
+                <li>Portrait setup scores and reversible styling ideas for photos</li>
               <li>Opt-in, browser-local landmark and texture-warp rendering</li>
               <li>Separate frontal ratios and paired landmark differences, with unavailable states</li>
               </ul>
@@ -784,8 +819,8 @@
               <ul class="cross-list">
                 <li>Attractiveness, health, identity, or demographic category</li>
                 <li>Population percentiles or clinical interpretations</li>
-                <li>Prescriptive coordinate changes or appearance advice</li>
-                <li>Psychological, sociological, attractiveness, or quality ratings</li>
+                <li>Prescriptive coordinate changes or treatment plans</li>
+                <li>Psychological or sociological ratings</li>
               </ul>
             </div>
           </section>

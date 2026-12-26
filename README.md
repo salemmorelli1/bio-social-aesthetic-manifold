@@ -1,7 +1,7 @@
 # bio-social-aesthetic-manifold
 
-A serverless, browser-based demonstration of descriptive facial measurements
-and geometric morphometrics. An independent frontal-landmark report measures
+A browser-based facial assessment with personalized styling suggestions,
+portrait feedback and geometric morphometrics. An independent frontal-landmark report measures
 visible proportions and bilateral differences from 68 ordered points; the
 original shape laboratory uses iterative Generalized Procrustes Analysis
 (GPA), a 132-dimensional Kendall tangent representation, tangent-space PCA,
@@ -10,6 +10,30 @@ configuration with explicitly simulated reference data.
 
 The methods record for the 68-point shape laboratory is available as a
 [27-page APA-style technical report](docs/bio_social_aesthetic_manifold_apa_report.pdf).
+
+## Get a personal style plan
+
+In the GitHub Pages app, choose a photo, open **Shape Laboratory**, and press
+**Detect landmarks & render warp**. Confirm the capture distance only if known.
+A successful screen opens **Assessment → Your recommendations**.
+
+- Choose **Balance the silhouette**, **Emphasize the eyes** or **Define the
+  jawline**. Try one change to hair, brows, eyewear, collar or grooming. Use
+  **See measurement** to inspect the relevant landmarks.
+- Improve the **frontal portrait score** by following the first action with
+  points available. Four 25-point checks cover head angle, horizontal centering,
+  crop and relative cheek lighting. This experimental rubric measures a photo
+  setup. No face shape earns more points than another.
+- To compare styling, give the look your own optional 1–10 rating for that
+  goal. Choose **Pin scores → Try another photo → Replace image** and analyze
+  again. The comparison shows the change in the portrait score and, for the
+  same goal, the change in your rating. **Remove photo** clears both.
+- A failed screen provides specific retake tips. Opting into exploration gives
+  general styling ideas. Simulated and coordinate inputs remain measurement-only.
+
+See the [rubric, rule thresholds and limitations](docs/PHOTO_MORPHOMETRICS.md#recommendations).
+These features belong to the root Pages app. The separate Next.js preview
+remains focused on landmark capture.
 
 ## December 2026 photo report
 
@@ -95,7 +119,7 @@ population model.
 
 The word *aesthetic* remains in the repository name as project provenance.
 The new report covers measurements often discussed in facial aesthetics, but
-no aesthetic response is operationalized by the software. Its feature-by-feature
+style preferences are supplied by the person trying the look. Its feature-by-feature
 format is inspired by human-readable assessment reports; it is not affiliated
 with QOVES and does not offer QOVES's multi-view or human-reviewed service.
 See [assessment definitions and limits](docs/ASSESSMENT_SCOPE.md).

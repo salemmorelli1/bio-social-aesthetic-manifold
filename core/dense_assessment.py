@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 
 from core.analytics import _optimal_rotation
+from core.recommendations import recommendations
 from core.frontal_assessment import MIN_SPAN, _distance, _metric, _normalized_landmarks
 
 DENSE_SCHEMA = "mediapipe-478-frontal-v1"
@@ -163,7 +164,13 @@ def screen_capture(capture: dict) -> dict:
         reasons.append("Expression check unavailable.")
     elif any(scores[name] >= limit for name, limit in EXPRESSION_LIMITS.items()):
         expression = "retake"
-        reasons.append("Relax your mouth, keep both eyes open and look straight ahead.")
+        raised = {key for key, limit in EXPRESSION_LIMITS.items() if scores[key] >= limit}
+        if raised.intersection(("eyeBlinkLeft", "eyeBlinkRight")):
+            reasons.append("Try another frame between blinks, looking directly at the lens.")
+        if raised.intersection(("mouthSmileLeft", "mouthSmileRight")):
+            reasons.append("For the measurement photo, let your smile relax before taking the shot.")
+        if raised.intersection(("mouthPucker", "jawOpen")):
+            reasons.append("Rest the jaw and let the lips meet gently without pursing them.")
     else:
         expression = "passed"
 
@@ -198,6 +205,7 @@ def assess_dense_json(payload: str) -> str:
             "metrics": dense_metrics(data["points"]) if allowed else [],
             "reference_comparisons": [],
         }
+        result["recommendations"] = recommendations(data, result)
         return json.dumps(result, allow_nan=False)
     except (ValueError, TypeError, OverflowError, np.linalg.LinAlgError):
         return json.dumps({"error": "The photo geometry is invalid. Try a new capture."})
