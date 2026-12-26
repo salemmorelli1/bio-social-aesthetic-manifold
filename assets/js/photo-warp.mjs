@@ -161,7 +161,7 @@ export function createOrientedImageCanvas(image, rotationDegrees = 0, maximumDim
   const canvas = document.createElement("canvas");
   canvas.width = outputWidth;
   canvas.height = outputHeight;
-  const context = canvas.getContext("2d", { alpha: false });
+  const context = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
   if (!context) {
     throw new Error("This browser does not provide a 2D canvas context.");
   }
@@ -224,6 +224,38 @@ function screenSignals(results) {
   return signals;
 }
 
+// Two small symmetric patches on the oriented source, before any overlay or warp.
+// Luma is an image contrast cue. A blocked pixel read must not block measurement.
+export function cheekLuma(source, points) {
+  try {
+    const context = source.getContext?.("2d");
+    const span = points[454][0] - points[234][0];
+    if (!context || !Number.isFinite(span) || span < 50) return null;
+    const radius = Math.round(span * .035);
+    const size = 2 * radius + 1;
+    const samples = [];
+    const anchors = [points[50], points[280]].sort((a, b) => a[0] - b[0]);
+    if (anchors[1][0] - anchors[0][0] < size) return null;
+    for (const [x, y] of anchors) {
+      const col = Math.round(x) - radius, row = Math.round(y) - radius;
+      if (col < 0 || row < 0 || col + size > source.width || row + size > source.height) return null;
+      const { data } = context.getImageData(col, row, size, size);
+      let sum = 0, clipped = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] !== 255) return null;
+        const luma = .2126 * data[i] + .7152 * data[i + 1] + .0722 * data[i + 2];
+        if (luma <= 2 || luma >= 253) clipped++;
+        sum += luma;
+      }
+      if (clipped >= size * size / 2) return null;
+      samples.push(sum / (size * size));
+    }
+    return samples;
+  } catch {
+    return null;
+  }
+}
+
 export async function detectDlib68FromImage(faceLandmarker, imageSource) {
   if (!faceLandmarker || typeof faceLandmarker.detect !== "function") {
     throw new Error("The local face landmark model is unavailable.");
@@ -254,6 +286,8 @@ export async function detectDlib68FromImage(faceLandmarker, imageSource) {
     capture: {
       points,
       transform,
+      frame_px: [width, height],
+      cheek_luma: cheekLuma(imageSource, points),
       expression: screenSignals(result.faceBlendshapes),
       in_frame: points.every(([x, y]) => x >= 0 && y >= 0 && x <= width && y <= height),
     },

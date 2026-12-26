@@ -1,4 +1,5 @@
-/** Local photo report. Only the numeric summaries enter the export. */
+/** Local photo report. Export measurements and guidance without raw captures. */
+import { createPlanUI } from "./recommendations.mjs";
 import { createOrientedImageCanvas } from "./photo-warp.mjs";
 
 const byId = (id) => document.getElementById(id);
@@ -183,10 +184,18 @@ function setupTracing(call, getImage) {
   return clearTrace;
 }
 
-export function createReportUI({ call, getImage, exportAnalysis }) {
+export function createReportUI({ call, getImage, exportAnalysis, choosePhoto }) {
   const panel = byId("dense-panel"), canvas = byId("dense-canvas"), list = byId("dense-metrics");
   const input = byId("reference-file"), results = byId("reference-results");
   let active = null, revision = 0;
+  const plan = createPlanUI(choosePhoto, (key) => {
+    const index = active.report.metrics.findIndex((metric) => metric.key === key);
+    const button = list.children[index];
+    if (!button) return;
+    button.click();
+    button.focus({ preventScroll: true });
+    canvas.scrollIntoView({ block: "center" });
+  });
 
   function showComparisons() {
     results.replaceChildren();
@@ -245,6 +254,7 @@ export function createReportUI({ call, getImage, exportAnalysis }) {
   function reset() {
     revision++;
     active = null;
+    plan.reset();
     panel.hidden = true;
     input.value = "";
     canvas.width = canvas.height = 0;
@@ -258,6 +268,7 @@ export function createReportUI({ call, getImage, exportAnalysis }) {
     reset();
     active = snapshot;
     const { report, points } = snapshot;
+    plan.render(report.recommendations);
     panel.hidden = false;
     input.disabled = !report.screening.passed;
     byId("dense-screen").textContent = screenSummary(report);
@@ -282,5 +293,8 @@ export function createReportUI({ call, getImage, exportAnalysis }) {
     showComparisons();
   }
 
-  return { reset, render, screenSummary, clearTrace: setupTracing(call, getImage) };
+  return {
+    reset, render, screenSummary, clearTrace: setupTracing(call, getImage),
+    clearRetake: plan.clearRetake, showRetake: plan.showRetake, forgetPlan: plan.forget,
+  };
 }

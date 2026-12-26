@@ -90,7 +90,7 @@ test("a removed or superseded photo cannot reappear after model loading", async 
 
 test("all dynamic controls exist once in the static page", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  for (const file of ["app.js", "photo-report.mjs"]) {
+  for (const file of ["app.js", "photo-report.mjs", "recommendations.mjs"]) {
     const source = readFileSync(new URL(`../assets/js/${file}`, import.meta.url), "utf8");
     for (const [, id] of source.matchAll(/(?:byId|getElement)\("([a-z0-9-]+)"\)/g)) {
       assert.equal(html.split(`id="${id}"`).length, 2, id);
