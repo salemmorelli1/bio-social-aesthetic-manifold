@@ -26,7 +26,10 @@ def test_built_preview_renders_local_capture_without_starting_detection():
     thread.start()
     try:
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(channel=os.environ.get("MANIFOLD_TEST_BROWSER", "msedge"))
+            executable = os.environ.get("MANIFOLD_BROWSER_EXECUTABLE")
+            options = ({"executable_path": executable} if executable
+                       else {"channel": os.environ.get("MANIFOLD_TEST_BROWSER", "msedge")})
+            browser = playwright.chromium.launch(**options)
             try:
                 context = browser.new_context(viewport={"width": 1365, "height": 1000})
                 external = []

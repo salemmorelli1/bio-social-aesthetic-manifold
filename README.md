@@ -8,8 +8,28 @@ original shape laboratory uses iterative Generalized Procrustes Analysis
 and shrinkage-regularized Mahalanobis distance to compare a 68-point landmark
 configuration with explicitly simulated reference data.
 
-The complete, page-controlled methods record is available as a
+The methods record for the 68-point shape laboratory is available as a
 [27-page APA-style technical report](docs/bio_social_aesthetic_manifold_apa_report.pdf).
+
+## December 2026 photo report
+
+The [audit and measurement protocol](docs/PHOTO_MORPHOMETRICS.md) covers the
+GitHub Pages photo workflow. It adds nine dense measurements to the existing
+eight, with clickable overlays on the original photo. The independent Next.js
+preview still has twelve.
+
+1. Choose one front-facing image in **Photo Preview**. Use even light, an
+   eye-level camera, a neutral expression and a distance of at least 1.5 m.
+2. In **Shape Laboratory**, confirm distance if known and choose **Detect
+   landmarks & render warp**. A failed check asks for a retake. The optional
+   exploratory mode displays geometry with warnings and disables comparisons
+   whenever a check fails.
+3. In **Assessment**, select a measurement to inspect the points. The optional
+   reference importer accepts local cohort summaries for z-scores and
+   Mahalanobis distances. The repository supplies no empirical norms.
+4. For manual thirds or a projected jaw angle, use the tracing tool below the
+   preview. It has a separate export. Save a frontal report before replacing
+   its image with a profile.
 
 ## October 2026 integrity audit
 
@@ -58,9 +78,9 @@ population model.
   simulations.
 - The application does not estimate male, female, sex, gender, ancestry,
   identity, health, attractiveness, or any other personal category.
-- The separate frontal assessment describes image-plane ratios and paired
-  differences; its pose, expression, camera distance, and landmark accuracy
-  are not verified. It has no empirical beauty-label dataset or ideal ranges.
+- The photo report estimates pose and screens a small set of facial movements.
+  Distance is self-reported. Landmark accuracy, true 3D pose and perspective
+  remain unverified. There is no empirical beauty-label dataset.
 - It does not rank configurations, produce population percentiles, prescribe
   coordinate changes, or optimize an observed configuration toward a reference.
 - Residual arrows are descriptive differences between aligned configurations.
@@ -91,9 +111,9 @@ See [assessment definitions and limits](docs/ASSESSMENT_SCOPE.md).
   and a safe-area-aware bottom navigation bar on phones.
 - Separates Photo Preview, Assessment, Shape Laboratory, and Methods into accessible,
   keyboard-navigable views.
-- Reports five 2D frontal proportions and three reflected-pair discrepancies,
-  including explicit unavailability for zero denominators. Profile, hairline,
-  and skin modules remain visibly unassessed rather than fabricated.
+- Reports five frontal proportions and three paired discrepancies from 68 points.
+  A single 478-point photo mesh adds nine measurements. Manual tracing uses
+  explicit user marks for features outside the automatic mesh.
 - Provides three deterministic synthetic configurations for immediate use.
 - Accepts JSON, CSV, and plain-text landmark configurations.
 - Optionally detects one dense face mesh locally with a pinned MediaPipe Face
@@ -134,7 +154,11 @@ bio-social-aesthetic-manifold/
 │   ├── js/app.js                  # Pyodide bridge and interface controller
 │   └── js/photo-warp.mjs          # Local landmark adapter and texture warp
 ├── core/analytics.py              # NumPy/SciPy statistical engine
-├── core/frontal_assessment.py      # Separate 2D measurement module
+├── core/frontal_assessment.py      # Eight 68-point observations
+├── core/dense_assessment.py        # Nine photo metrics, capture checks and tracing
+├── core/reference_stats.py         # Local aggregate cohort comparisons
+├── assets/js/photo-report.mjs      # Inspection, tracing and local reference UI
+├── docs/PHOTO_MORPHOMETRICS.md     # Photo audit, definitions and sources
 ├── docs/bio_social_aesthetic_manifold_apa_report.pdf # 27-page report
 ├── docs/ASSESSMENT_SCOPE.md        # Front-view metric definitions and limits
 ├── docs/mathematical_theory.md    # Detailed mathematical specification
@@ -151,6 +175,7 @@ bio-social-aesthetic-manifold/
 ├── next.config.ts                  # Parallel static-export configuration
 ├── requirements-dev.txt           # Pinned test/report authoring environment
 ├── postcss.config.cjs              # Tailwind/PostCSS integration
+├── scripts/build_frontal_reference.py # Optional local cohort builder
 ├── scripts/build_apa_report.py    # Reproducible report generator
 ├── scripts/export_ame_references.py # Simulated GPA export/check for AME
 ├── tailwind.config.js              # AME design tokens and content paths
@@ -251,7 +276,10 @@ flowchart TB
     A --> C["Synthetic or coordinate input"]
     B --> D["Preview or explicit local landmarks"]
     C --> E["68-point validation"]
-    D --> E
+    D --> H["478 points and capture checks"]
+    H --> E
+    H --> I["Photo measurements"]
+    I --> J["Optional screened cohort comparison"]
     E --> F["Pyodide statistical engine"]
     F --> G["Metrics, shape plot, and optional photo warp"]
 ```
@@ -262,12 +290,11 @@ flowchart TB
    isolated preview. No detection occurs until the user presses **Detect
    landmarks & render warp**.
 3. On that explicit action, `assets/js/photo-warp.mjs` loads MediaPipe Face
-   Landmarker 1.0.1, detects one dense mesh locally, and samples 68 points in
-   the project's Dlib-style ordering. Blendshape and personal-attribute outputs
-   are disabled.
-4. `assets/js/app.js` loads NumPy and SciPy, fetches `core/analytics.py` and
-   `core/frontal_assessment.py`, and executes both within Pyodide.
-5. A JavaScript `Float64Array` containing 136 coordinate values is placed in
+   Landmarker 1.0.1 and projects one complete 478-point mesh into pixels.
+   A transform and six movement coefficients support the capture screen.
+4. `assets/js/app.js` imports the four Python modules under `core/` into
+   separate namespaces in the Pyodide runtime. NumPy and SciPy run locally.
+5. For the shape engine a `Float64Array` with 136 coordinates is placed in
    the Pyodide global namespace with `pyodide.globals.set()`.
 6. JavaScript calls `run_pipeline_from_js()` and parses its JSON result.
 7. For a photo-derived configuration, unit-shape residuals are restored to
@@ -650,7 +677,10 @@ The Python bridge returns these principal blocks:
 
 Exported browser files additionally include the three study-context annotations,
 source type, optional photo-render diagnostics, and an ISO 8601 UTC timestamp.
-No image pixels are included.
+Export schema 1.2 includes `dense_assessment` for photos and null otherwise.
+Exports contain derived geometry and can include cohort labels and sources.
+They omit photo filenames, pixels, dense coordinates and raw movement signals.
+Treat them as personal data. The tracing tool exports separately.
 
 ## Validation
 
@@ -684,7 +714,8 @@ Run JavaScript syntax validation:
 ```bash
 node --check assets/js/app.js
 node --check assets/js/photo-warp.mjs
-node --test tests/test_photo_warp.mjs
+node --check assets/js/photo-report.mjs
+node --test tests/test_*.mjs
 ```
 
 Serve the site and confirm that:
@@ -710,8 +741,8 @@ Serve the site and confirm that:
 13. the adapter maps exactly 68 unique canonical mesh indices, so no Dlib
    position is fed from a duplicated vertex; and
 14. neither the Python bridge nor the exported JSON contains image bytes or
-   pixel arrays: the only photo-derived values sent to Python are the 136
-   landmark coordinates, alongside the selected simulated-reference label.
+   pixel arrays. The shape engine uses the 68-point subset. The photo screen
+   receives dense coordinates and capture signals inside the same browser.
 
 The engine has also been checked for translation, uniform-scale, and
 proper-rotation invariance to floating-point precision.
@@ -753,9 +784,9 @@ checkout credentials are not persisted.
 - The preview accepts JPG, PNG, and WebP images up to 20 MB. SVG is excluded
   from the accepted image types.
 - Photo pixels are decoded and, after explicit action, passed only to the local
-  MediaPipe task and canvas renderer. The Python engine receives 136 numbers,
-  not image pixels. The export includes a source label and render diagnostics,
-  but never pixel data.
+  MediaPipe task and canvas renderer. The local Python modules receive numeric
+  geometry, capture signals and any selected aggregate reference. Marked points
+  from manual tracing stay separate. Exports never include image pixels.
 - Coordinate inputs are read through the browser File API and are not uploaded
   by application code.
 - Nothing is stored in cookies, local storage, a database, or an analytics

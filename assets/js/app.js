@@ -2,8 +2,7 @@
 
 const PYODIDE_VERSION = "314.0.6";
 const PYODIDE_INDEX_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
-const ANALYTICS_PATH = "./core/analytics.py";
-const FRONTAL_ASSESSMENT_PATH = "./core/frontal_assessment.py";
+const PYTHON_MODULES = ["analytics", "frontal_assessment", "dense_assessment", "reference_stats"];
 const EXPECTED_COORDINATE_COUNT = 136;
 const MAX_INPUT_FILE_BYTES = 1024 * 1024;
 const MAX_PHOTO_FILE_BYTES = 20 * 1024 * 1024;
@@ -65,6 +64,11 @@ const state = {
   photoWarpModule: null,
   photoAnalysisSource: null,
   photoLandmarks: null,
+  photoInputImage: null,
+  photoLoadId: 0,
+  inputRevision: 0,
+  photoReport: null,
+  reportUI: null,
   photoDenseLandmarkCount: 0,
   photoWarpMode: "split",
   photoWarpDiagnostics: null,
@@ -167,6 +171,9 @@ function cacheInterface() {
   ui.photoDimensions = getElement("photo-dimensions");
   ui.photoSize = getElement("photo-size");
   ui.photoProcessing = getElement("photo-processing");
+  ui.distanceConfirmed = getElement("distance-confirmed");
+  ui.allowExploration = getElement("allow-exploration");
+  ui.captureFeedback = getElement("capture-feedback");
   ui.analyzePhotoButton = getElement("analyze-photo-button");
   ui.photoAnalysisStatus = getElement("photo-analysis-status");
   ui.photoWarpPanel = getElement("photo-warp-panel");
@@ -286,7 +293,7 @@ function photoExtension(fileName) {
 function validatePhotoFile(file) {
   const recognizedType = ACCEPTED_PHOTO_TYPES.has(file.type);
   const recognizedExtension = ACCEPTED_PHOTO_EXTENSIONS.has(photoExtension(file.name));
-  if (!recognizedType && !recognizedExtension) {
+  if (!recognizedType || !recognizedExtension) {
     throw new Error("Choose a JPG, PNG, or WebP image.");
   }
   if (file.size <= 0) {
@@ -345,7 +352,7 @@ function setPhotoControlsEnabled(enabled) {
 
 function updatePhotoAnalysisAvailability() {
   if (!ui.analyzePhotoButton) return;
-  const available = Boolean(state.photoObjectUrl && state.runtimeReady && !state.photoWarpBusy);
+  const available = Boolean(state.photoObjectUrl && state.runtimeReady && !state.photoWarpBusy && !state.analysisRunning);
   ui.analyzePhotoButton.disabled = !available;
   if (!state.photoObjectUrl) {
     ui.photoAnalysisStatus.textContent = "No photo";
@@ -375,12 +382,17 @@ function clearPhotoWarpDisplay(message = "Upload a photo, then choose local anal
   if (ui.photoWarpRms) ui.photoWarpRms.textContent = "—";
 }
 
-function invalidatePhotoDerivedState(reason) {
+function invalidatePhotoDerivedState(reason, imageChanged = true) {
+  state.inputRevision += 1;
+  if (imageChanged) state.reportUI?.clearTrace();
+  ui.captureFeedback.textContent = "";
   const photoWasActive = state.inputKind === "photo";
   state.photoAnalysisSource = null;
   state.photoLandmarks = null;
   state.photoDenseLandmarkCount = 0;
+  state.photoReport = null;
   if (photoWasActive) {
+    state.analysisToken += 1;
     state.currentLandmarks = null;
     state.result = null;
     state.currentDemo = null;
@@ -400,32 +412,27 @@ function invalidatePhotoDerivedState(reason) {
   updatePhotoAnalysisAvailability();
 }
 
-function waitForImage(image) {
-  return new Promise((resolve, reject) => {
-    image.addEventListener("load", resolve, { once: true });
-    image.addEventListener("error", () => reject(new Error("The browser could not decode this image.")), { once: true });
-  });
-}
-
 async function loadPhotoFile(file) {
+  const request = ++state.photoLoadId;
+  let nextUrl;
   try {
     validatePhotoFile(file);
     ui.photoState.textContent = "Loading";
-    const nextUrl = URL.createObjectURL(file);
-    const previousUrl = state.photoObjectUrl;
-    const loaded = waitForImage(ui.photoPreview);
-    ui.photoPreview.src = nextUrl;
-
-    try {
-      await loaded;
-    } catch (error) {
-      URL.revokeObjectURL(nextUrl);
-      if (previousUrl) ui.photoPreview.src = previousUrl;
-      throw error;
+    nextUrl = URL.createObjectURL(file);
+    // A shared <img> load event can resolve the wrong file during rapid replacements.
+    const image = new Image();
+    image.src = nextUrl;
+    await image.decode();
+    if (request !== state.photoLoadId) return;
+    if (image.naturalWidth * image.naturalHeight > 36_000_000) {
+      throw new Error("Choose a photo of 36 megapixels or less.");
     }
-
-    if (previousUrl) URL.revokeObjectURL(previousUrl);
+    if (state.photoObjectUrl) URL.revokeObjectURL(state.photoObjectUrl);
     state.photoObjectUrl = nextUrl;
+    state.photoInputImage = image;
+    ui.photoPreview.src = nextUrl;
+    ui.distanceConfirmed.checked = false;
+    ui.allowExploration.checked = false;
     state.photoFileName = file.name;
     ui.photoPreview.alt = `Local preview of ${file.name}`;
     ui.photoEmpty.hidden = true;
@@ -436,7 +443,7 @@ async function loadPhotoFile(file) {
     ui.photoUploadLabel.textContent = "Replace image";
     ui.photoName.textContent = file.name;
     ui.photoName.title = file.name;
-    ui.photoDimensions.textContent = `${ui.photoPreview.naturalWidth} × ${ui.photoPreview.naturalHeight}`;
+    ui.photoDimensions.textContent = `${image.naturalWidth} × ${image.naturalHeight}`;
     ui.photoSize.textContent = formatFileSize(file.size);
     ui.photoProcessing.textContent = "Local · analysis optional";
     setPhotoControlsEnabled(true);
@@ -444,15 +451,21 @@ async function loadPhotoFile(file) {
     invalidatePhotoDerivedState("The new photo has not been analyzed. Choose “Detect landmarks & render warp” in the Shape Laboratory.");
     announce(`${file.name} is displayed in the local photo preview.`);
   } catch (error) {
+    if (request !== state.photoLoadId) return;
     ui.photoState.textContent = state.photoObjectUrl ? "Ready" : "Invalid image";
     ui.photoState.style.color = state.photoObjectUrl ? "var(--mint)" : "var(--danger)";
     announce(error instanceof Error ? error.message : String(error));
   } finally {
-    ui.photoFile.value = "";
+    if (nextUrl && nextUrl !== state.photoObjectUrl) URL.revokeObjectURL(nextUrl);
+    if (request === state.photoLoadId) ui.photoFile.value = "";
   }
 }
 
 function removePhoto() {
+  state.photoLoadId += 1;
+  state.photoInputImage = null;
+  ui.distanceConfirmed.checked = false;
+  ui.allowExploration.checked = false;
   if (state.photoObjectUrl) {
     URL.revokeObjectURL(state.photoObjectUrl);
   }
@@ -620,18 +633,22 @@ async function initializeRuntime() {
     await state.pyodide.loadPackage(["numpy", "scipy"]);
 
     setRuntimeStage("engine", "Loading the morphometric engine and frontal measurements.", 76);
-    for (const sourcePath of [ANALYTICS_PATH, FRONTAL_ASSESSMENT_PATH]) {
-      const response = await fetch(sourcePath, { cache: "no-cache" });
-      if (!response.ok) {
-        throw new Error(`Unable to load ${sourcePath} (${response.status}).`);
-      }
-      await state.pyodide.runPythonAsync(await response.text());
+    // Import modules in separate namespaces so helper names cannot overwrite
+    // each other in Pyodide. No photo data is written to the virtual filesystem.
+    state.pyodide.FS.mkdirTree("core");
+    state.pyodide.FS.writeFile("core/__init__.py", "");
+    for (const name of PYTHON_MODULES) {
+      const path = `core/${name}.py`;
+      const response = await fetch(path, { cache: "no-cache" });
+      if (!response.ok) throw new Error(`Unable to load ${path} (${response.status}).`);
+      state.pyodide.FS.writeFile(path, await response.text());
     }
-
-    if (!state.pyodide.globals.has("run_pipeline_from_js")
-      || !state.pyodide.globals.has("assess_frontal_landmarks_json")) {
-      throw new Error("The Python bridge functions were not defined by the analysis modules.");
-    }
+    await state.pyodide.runPythonAsync(`
+from core.analytics import get_simulated_demo_json, run_pipeline_from_js
+from core.frontal_assessment import assess_frontal_landmarks_json
+from core.dense_assessment import assess_dense_json, trace_json
+from core.reference_stats import compare_references_json
+`);
 
     state.runtimeReady = true;
     setRuntimeReady();
@@ -645,6 +662,18 @@ async function initializeRuntime() {
     setRuntimeError(error);
   } finally {
     state.runtimeLoading = false;
+  }
+}
+
+function callReportFunction(name, ...args) {
+  if (!state.runtimeReady) throw new Error("Wait for the local engine to finish loading.");
+  const fn = state.pyodide.globals.get(name);
+  try {
+    const response = JSON.parse(fn(...args));
+    if (response.error) throw new Error(response.error);
+    return response;
+  } finally {
+    fn.destroy();
   }
 }
 
@@ -663,12 +692,14 @@ async function loadSimulatedDemo(demoKey, runAfterLoad = true) {
     return;
   }
 
+  const revision = ++state.inputRevision;
   ui.configurationState.textContent = "Loading";
   state.pyodide.globals.set("__demo_key", demoKey);
   try {
     const response = await state.pyodide.runPythonAsync(
       "get_simulated_demo_json(__demo_key)"
     );
+    if (revision !== state.inputRevision) return;
     const payload = JSON.parse(String(response));
     const flattened = payload.landmarks.flat();
     validateCoordinateArray(flattened);
@@ -684,6 +715,8 @@ async function loadSimulatedDemo(demoKey, runAfterLoad = true) {
     state.photoAnalysisSource = null;
     state.photoLandmarks = null;
     state.photoDenseLandmarkCount = 0;
+    state.photoReport = null;
+    ui.captureFeedback.textContent = "";
 
     ui.demoButtons.forEach((button) => {
       button.classList.toggle("is-active", button.dataset.demo === demoKey);
@@ -801,9 +834,11 @@ async function handleLandmarkFile(file) {
     return;
   }
 
+  const revision = ++state.inputRevision;
   try {
     ui.configurationState.textContent = "Reading";
     const coordinates = await parseLandmarkFile(file);
+    if (revision !== state.inputRevision) return;
     state.currentLandmarks = coordinates;
     state.currentSource = file.name;
     state.currentDemo = null;
@@ -813,6 +848,8 @@ async function handleLandmarkFile(file) {
     state.photoAnalysisSource = null;
     state.photoLandmarks = null;
     state.photoDenseLandmarkCount = 0;
+    state.photoReport = null;
+    ui.captureFeedback.textContent = "";
 
     ui.demoButtons.forEach((button) => button.classList.remove("is-active"));
     ui.fileState.textContent = `${file.name} · ${coordinates.length / 2} landmarks loaded locally.`;
@@ -834,6 +871,7 @@ async function handleLandmarkFile(file) {
       await runAnalysis();
     }
   } catch (error) {
+    if (revision !== state.inputRevision) return;
     ui.configurationState.textContent = "Invalid";
     ui.fileState.textContent = error instanceof Error ? error.message : String(error);
     announce(ui.fileState.textContent);
@@ -851,6 +889,7 @@ async function runAnalysis() {
   }
 
   state.analysisRunning = true;
+  updatePhotoAnalysisAvailability();
   const token = ++state.analysisToken;
   state.result = null;
   resetResultDisplay();
@@ -911,15 +950,14 @@ async function runAnalysis() {
   } finally {
     deletePythonGlobal("__landmark_coordinates");
     deletePythonGlobal("__reference_population");
-    if (token === state.analysisToken) {
-      ui.analyzeButton.disabled = false;
-      ui.referencePopulation.disabled = false;
-      ui.landmarkFile.disabled = false;
-      ui.demoButtons.forEach((button) => {
-        button.disabled = false;
-      });
-    }
+    ui.analyzeButton.disabled = !state.currentLandmarks;
+    ui.referencePopulation.disabled = false;
+    ui.landmarkFile.disabled = false;
+    ui.demoButtons.forEach((button) => {
+      button.disabled = false;
+    });
     state.analysisRunning = false;
+    updatePhotoAnalysisAvailability();
   }
 }
 
@@ -954,6 +992,7 @@ function displacementIndexFromResult(result) {
 }
 
 function resetAssessmentDisplay() {
+  state.reportUI?.reset();
   ui.assessmentProvenance.textContent = "No active analysis";
   ui.assessmentStatus.textContent = "Not run";
   ui.assessmentIntro.textContent = "Run a simulated sample, a coordinate file, or a local photo analysis to see observed frontal measurements.";
@@ -977,14 +1016,16 @@ function renderAssessment(assessment) {
     throw new Error("The frontal assessment response is missing its measurements or limits.");
   }
   const sourceKind = state.inputKind;
+  const dense = sourceKind === "photo" ? state.photoReport?.report : null;
+  if (dense) state.reportUI.render(state.photoReport, state.photoAnalysisSource);
   ui.assessmentProvenance.textContent = sourceKind === "photo"
-    ? "Local photo · pose unverified"
+    ? (dense?.screening.passed ? "Local photo · screened" : "Local photo · exploratory")
     : sourceKind === "coordinate"
       ? "Coordinate file · source unverified"
       : "Synthetic example · no person";
-  ui.assessmentStatus.textContent = `${assessment.metrics.filter((metric) => metric.status === "measured").length} observed`;
+  ui.assessmentStatus.textContent = `${[...assessment.metrics, ...(dense?.metrics || [])].filter((metric) => metric.status === "measured").length} observed`;
   ui.assessmentIntro.textContent = sourceKind === "photo"
-    ? "These are measurements of the locally detected 68-point mesh in one photo. Lighting, expression, camera distance, and viewpoint can change them; no attractiveness score was estimated."
+    ? "One photo provides a 478-point mesh and a 68-point subset. Review the capture checks before interpreting these projected measurements."
     : sourceKind === "coordinate"
       ? "These measurements describe the supplied 68-point coordinate file. Its photographic origin, viewpoint, and landmark quality are not verified."
       : "This is a simulated configuration, not an assessment of a person. Load a photo and explicitly run local landmark detection in the Shape Laboratory for an image-based measurement.";
@@ -1016,7 +1057,9 @@ function renderAssessment(assessment) {
     limitation.textContent = item;
     ui.assessmentLimits.append(limitation);
   }
-  ui.assessmentCaution.textContent = assessment.interpretation;
+  ui.assessmentCaution.textContent = dense
+    ? "Pose and expression checks are approximate. Perspective, lighting and landmark error still affect these measurements. The separate tracing tool requires your own marks."
+    : assessment.interpretation;
 }
 
 function resetResultDisplay() {
@@ -1166,8 +1209,8 @@ async function getPhotoWarpModule() {
 }
 
 async function analyzePhotoLocally() {
-  if (state.photoWarpBusy) return;
-  if (!state.photoObjectUrl || !ui.photoPreview.naturalWidth) {
+  if (state.photoWarpBusy || state.analysisRunning) return;
+  if (!state.photoObjectUrl || !state.photoInputImage) {
     announce("Upload a photo in the Photo Preview tab first.");
     selectView("photo", true);
     return;
@@ -1177,7 +1220,12 @@ async function analyzePhotoLocally() {
     return;
   }
 
+  if (state.inputKind === "photo") invalidatePhotoDerivedState("Checking this photo again.", false);
+  const revision = ++state.inputRevision;
+  const stale = () => revision !== state.inputRevision;
+  ui.captureFeedback.textContent = "";
   state.photoWarpBusy = true;
+  ui.analyzeButton.disabled = true;
   updatePhotoAnalysisAvailability();
   ui.photoAnalysisStatus.textContent = "Loading model";
   ui.photoWarpState.textContent = "Loading landmark model";
@@ -1185,16 +1233,32 @@ async function analyzePhotoLocally() {
 
   try {
     const module = await getPhotoWarpModule();
+    if (stale()) return;
     const analysisSource = module.createOrientedImageCanvas(
-      ui.photoPreview,
+      state.photoInputImage,
       state.photoRotation,
       1600
     );
     const faceLandmarker = await module.loadLocalFaceLandmarker();
+    if (stale()) return;
     ui.photoAnalysisStatus.textContent = "Detecting locally";
     ui.photoWarpState.textContent = "Detecting one face";
     await delay(20);
+    if (stale()) return;
     const detection = await module.detectDlib68FromImage(faceLandmarker, analysisSource);
+    if (stale()) return;
+    const report = callReportFunction("assess_dense_json", JSON.stringify({
+      ...detection.capture,
+      distance_confirmed: ui.distanceConfirmed.checked,
+      explore: ui.allowExploration.checked,
+    }));
+    ui.captureFeedback.textContent = state.reportUI.screenSummary(report);
+    if (report.status === "retake") {
+      clearPhotoWarpDisplay("Capture check failed. See the retake guidance above.", "Retake");
+      announce(ui.captureFeedback.textContent);
+      return;
+    }
+    state.photoReport = { report, points: detection.capture.points };
     const flattened = detection.landmarks.flat();
     validateCoordinateArray(flattened);
 
@@ -1219,20 +1283,23 @@ async function analyzePhotoLocally() {
     drawCurrentState();
     await runAnalysis();
 
+    if (stale()) return;
     if (!state.result) {
       throw new Error("The landmark mesh was detected, but the descriptive shape calculation did not complete.");
     }
     ui.photoAnalysisStatus.textContent = "Photo active";
-    ui.photoWarpState.textContent = "Rendered locally";
     selectView("assessment", true);
     announce("Local photo landmarks measured. The report is open; the photo warp remains in the Shape Laboratory.");
   } catch (error) {
+    if (stale()) return;
+    ui.captureFeedback.textContent = error instanceof Error ? error.message : String(error);
     ui.photoAnalysisStatus.textContent = "Could not detect";
     ui.photoWarpState.textContent = "Photo warp unavailable";
     ui.photoWarpCaption.textContent = error instanceof Error ? error.message : String(error);
     announce(ui.photoWarpCaption.textContent);
   } finally {
     state.photoWarpBusy = false;
+    if (!state.analysisRunning) ui.analyzeButton.disabled = !state.currentLandmarks;
     updatePhotoAnalysisAvailability();
   }
 }
@@ -1588,7 +1655,8 @@ function getStudyContextMetadata() {
 function exportAnalysis() {
   if (!state.result || !state.assessment) return;
   const payload = {
-    export_schema_version: "1.1",
+    export_schema_version: "1.2",
+    dense_assessment: state.inputKind === "photo" ? state.photoReport?.report ?? null : null,
     application: "bio-social-aesthetic-manifold",
     exported_at_utc: new Date().toISOString(),
     source_label: state.currentSource,
@@ -1663,6 +1731,9 @@ function bindInterfaceEvents() {
   ui.photoStage.addEventListener("keydown", handlePhotoStageKeydown);
   ui.photoPreview.addEventListener("dragstart", (event) => event.preventDefault());
   ui.analyzePhotoButton.addEventListener("click", analyzePhotoLocally);
+  for (const option of [ui.distanceConfirmed, ui.allowExploration]) {
+    option.addEventListener("change", () => invalidatePhotoDerivedState("Capture options changed. Analyze again.", false));
+  }
 
   ["dragenter", "dragover"].forEach((eventName) => {
     ui.photoStage.addEventListener(eventName, (event) => {
@@ -1690,7 +1761,7 @@ function bindInterfaceEvents() {
   ui.analyzeButton.addEventListener("click", runAnalysis);
   ui.exportButton.addEventListener("click", exportAnalysis);
   ui.referencePopulation.addEventListener("change", () => {
-    if (state.runtimeReady && state.currentLandmarks) runAnalysis();
+    if (state.runtimeReady && state.currentLandmarks && !state.photoWarpBusy) runAnalysis();
   });
   ui.vectorScale.addEventListener("change", () => {
     drawCurrentState();
@@ -1780,6 +1851,12 @@ function bindInterfaceEvents() {
 
 async function startApplication() {
   cacheInterface();
+  const { createReportUI } = await import("./photo-report.mjs");
+  state.reportUI = createReportUI({
+    call: callReportFunction,
+    getImage: () => [state.photoInputImage, state.photoRotation],
+    exportAnalysis,
+  });
   bindInterfaceEvents();
   resetPhotoTransform();
   resetResultDisplay();

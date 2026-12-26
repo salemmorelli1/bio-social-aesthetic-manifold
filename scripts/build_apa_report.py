@@ -229,11 +229,11 @@ PAGES: list[dict[str, Any]] = [
                 "A configuration is validated, centered, scaled to unit centroid size, rotated into "
                 "a reference frame, projected into a tangent plane, and compared with a structured "
                 "simulated ensemble. Each transformation is deterministic. JavaScript manages the "
-                "interface and transfers only numeric coordinates to Python; the Python module "
+                "interface and sends coordinates to the shape engine. Its Python module "
                 "performs the linear algebra and returns strict JSON."
             ),
             paragraph(
-                "This report has two purposes. First, it states exactly what every displayed number "
+                "This report has two purposes. First, it states what each shape laboratory statistic "
                 "means and how it is calculated. Second, it establishes the inferential boundary. "
                 "The software does not operationalize attractiveness, health, identity, sex, "
                 "gender, ancestry, or clinical status. It does not optimize a configuration toward "
@@ -295,14 +295,14 @@ PAGES: list[dict[str, Any]] = [
                 "panning, zooming, and rotation. That object URL is revoked when the image is replaced, "
                 "removed, or the page closes. No detection occurs until an explicit button press. The "
                 "pinned MediaPipe task then obtains one dense mesh in browser memory and a fixed adapter "
-                "samples 68 vertices. Blendshape outputs are disabled, and pixels are never sent to "
+                "samples 68 vertices. Capture checks use pose and movement signals. Pixels never go to "
                 "Python or an application server."
             ),
             paragraph(
                 "For an analysis, JavaScript creates a Float64Array of 136 values and assigns it to "
                 "the Pyodide global namespace. The top-level Python function validates and reshapes "
                 "the values, fits or retrieves the selected cached reference model, and returns JSON. "
-                "A photo-derived run uses only those 136 numbers in Python. Returned residual vectors "
+                "The separate photo report uses 478 projected points and capture checks. Residual vectors "
                 "may drive a browser-canvas texture warp, while exports omit pixel data. Synthetic and "
                 "de-identified coordinate routes remain independent alternatives."
             ),
@@ -826,7 +826,7 @@ PAGES: list[dict[str, Any]] = [
         "title": "Numerical Safeguards and Runtime Diagnostics",
         "blocks": [
             paragraph(
-                "Input validation requires exactly 136 finite values, a 68 by 2 shape after reshaping, "
+                "The shape engine requires exactly 136 finite values, a 68 by 2 shape after reshaping, "
                 "and positive centroid size. Photo files and coordinate files have separate accepted "
                 "extensions and size limits. Malformed JSON, nonnumeric tokens, NaN, infinity, "
                 "zero-size geometry, centroid-size overflow, invalid reference keys, and inappropriate "

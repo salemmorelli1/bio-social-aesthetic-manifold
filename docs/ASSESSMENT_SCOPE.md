@@ -1,5 +1,9 @@
 # Frontal landmark assessment: definitions and limits
 
+For the additional nine photo measurements, capture checks, manual tracing
+and optional reference statistics, read the [December photo protocol](PHOTO_MORPHOMETRICS.md).
+The first sections below describe the original eight measurements alone.
+
 This is a research-oriented **measurement report**, not an attractiveness
 rating, a clinical report, or a substitute for a human-reviewed facial
 assessment. Its layout follows the useful principle of explaining individual
@@ -45,8 +49,8 @@ turn an unavailable value into zero.
 
 ## What remains unmeasured
 
-- Frontal pose, neutral expression, image quality, landmark error, and camera
-  distance are not automatically verified. A centered, frontal, evenly lit
+- The 68 points alone cannot verify pose, neutral expression, image quality,
+  landmark error or camera distance. A centered, frontal, evenly lit
   image taken from farther away is a better input than a close selfie.
 - Side-profile projection and 3D shape cannot be recovered from this view.
 - The 68-point schema has no reliable hairline landmark; the app cannot infer
@@ -75,7 +79,7 @@ these validation ingredients and accordingly reports only observable geometry.
 
 All selected images remain in browser memory; the local report includes
 measurements and the selected source kind, not image pixels. JSON export is an
-explicit user action and can contain the 68 input-derived measurements, so
+explicit user action and can contain geometry derived from all 68 input points, so
 handle a downloaded report as personal data when a real photo was analyzed.
 
 ## AME preview: additional projected measurements
@@ -100,14 +104,11 @@ translation, uniform scale, and in-plane rotation but cannot undo pose and
 camera perspective. MediaPipe identifies its landmark output as normalized
 image coordinates: [FaceLandmarkerResult](https://ai.google.dev/edge/api/mediapipe/python/mp/tasks/vision/FaceLandmarkerResult).
 
-The suggested `1:1:1` facial thirds, `0.38–0.42` intercanthal interval, and
-sex-specific gonial-angle ideals are **not** built into the engine. Trichion,
-Nasion, Articulare, and Gonion are not validated by this single projected mesh.
-Nor is a fixed `±3°` yaw/pitch/roll gate or a focal-length estimator claimed:
-no camera calibration or pose-error validation is available. A comparative
-study by [Le et al. (2002)](https://pubmed.ncbi.nlm.nih.gov/11891603/) found
-that equal facial profile thirds did not describe its sampled groups, which
-illustrates why a classical canon cannot be substituted for a measured norm.
-The public [QOVES press description](https://www.qoves.com/press-kit) describes
-personal reports and evidence-cited planning; its proprietary internal
-algorithms and reference data are not available to this project.
+The original AME preview has no pose screen. The separate Pages photo
+workflow uses an experimental 3° cutoff per axis. The suggested equal thirds,
+0.38–0.42 eye-spacing interval and sex-specific gonial ranges are not fitted
+population norms. A [comparative study of canons](https://pubmed.ncbi.nlm.nih.gov/11891603/)
+illustrates how equal thirds can fail to describe sampled groups. The public
+[QOVES description](https://www.qoves.com/man-protocol) describes multiple
+views and personalized reports. Their internal algorithms and reference data
+are unavailable to this project.
