@@ -201,6 +201,10 @@ export function assessDenseImageMeasurements(
     const [a, b] = [point(first), point(second)];
     return Math.hypot(a[0] - b[0], a[1] - b[1]);
   };
+  const positiveSpan = (first: number, second: number) => {
+    const value = span(first, second);
+    return value > MIN_SPAN ? value : null;
+  };
   const outerA = point(33);
   const outerB = point(263);
   const outerSpan = span(33, 263);
@@ -223,7 +227,7 @@ export function assessDenseImageMeasurements(
     analysis_kind: "exploratory_dense_image_measurements",
     pose_verified: false,
     metrics: [
-      metric("intercanthal_to_outer_eye_span", span(133, 362), outerSpan,
+      metric("intercanthal_to_outer_eye_span", positiveSpan(133, 362), outerSpan,
         [133, 362, 33, 263],
         "Distance between inner eye corners divided by outer eye-corner span in the image."),
       metric("viewer_left_eye_tilt_deg", tilt(133, 33, -1), 1,
@@ -234,7 +238,7 @@ export function assessDenseImageMeasurements(
         [362, 263, 33],
         "Angle of the medial-to-lateral eye-corner line relative to the outer-eye line; positive means the lateral corner is higher in the image.",
         "degrees"),
-      metric("lower_outline_to_cheek_width", span(148, 377), span(234, 454),
+      metric("lower_outline_to_cheek_width", positiveSpan(148, 377), span(234, 454),
         [148, 377, 234, 454],
         "Lower outline width divided by cheek outline width in the image; these mesh points do not identify Gonion."),
     ],

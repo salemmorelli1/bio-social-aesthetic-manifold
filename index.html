@@ -10,7 +10,7 @@
     <meta name="apple-mobile-web-app-title" content="Shape Lab">
     <meta
       name="description"
-      content="A local-first facial measurement report and geometric morphometrics laboratory using opt-in 68-point landmarks. Frontal ratios are descriptive, never beauty scores."
+      content="A local-first facial measurement report and geometric morphometrics laboratory using opt-in 478-point landmarks. Frontal ratios are descriptive, never beauty scores."
     >
     <meta name="theme-color" content="#050a12">
     <meta
@@ -182,7 +182,7 @@
                 <span class="photo-empty__graphic" aria-hidden="true"><i></i><i></i><i></i></span>
                 <strong>Drop an image here</strong>
                 <span>or choose a JPG, PNG, or WebP file</span>
-                <small>Maximum file size: 20 MB</small>
+                <small>Up to 20 MiB and 36 megapixels</small>
               </label>
 
               <div id="photo-viewer" class="photo-viewer" hidden>
@@ -211,7 +211,7 @@
               <ol class="step-list">
                 <li class="is-current">
                   <span>1</span>
-                  <div><strong>Preview a front view</strong><p>Prefer eye-level, even lighting, a neutral expression, and some camera distance; the app cannot verify these conditions.</p></div>
+                  <div><strong>Preview a front view</strong><p>Use even light and a neutral expression. Position the camera at eye level at least 1.5 m (5 ft) away. Crop afterward if needed.</p></div>
                 </li>
                 <li>
                   <span>2</span>
@@ -219,7 +219,7 @@
                 </li>
                 <li>
                   <span>3</span>
-                  <div><strong>Review the assessment</strong><p>Read observed frontal measures, then inspect geometry and the optional warp.</p></div>
+                  <div><strong>Review the assessment</strong><p>Select a measurement to see the landmarks on your photo. For thirds and a profile angle, open the tracing tool below.</p></div>
                 </li>
               </ol>
               <button id="open-lab" class="button button--secondary button--full" type="button">
@@ -240,6 +240,26 @@
             </section>
           </aside>
         </div>
+
+        <details id="trace-panel" class="surface assessment-section report-tools">
+          <summary>Trace facial thirds or a jaw angle on the preview</summary>
+          <p>Use an upright, level photo with a visible hairline for thirds, or a true side view for the jaw contour. Your marks are independent of automatic detection. Replacing or rotating the image clears them.</p>
+          <div class="trace-controls">
+            <label for="trace-mode">Measurement</label>
+            <select id="trace-mode">
+              <option value="thirds_nasion">Thirds · nasal root</option>
+              <option value="thirds_glabella">Thirds · brow prominence</option>
+              <option value="profile_angle">Profile · jaw angle</option>
+            </select>
+            <button id="trace-start" class="button button--secondary" type="button">Use current photo</button>
+            <button id="trace-undo" class="tool-button" type="button" disabled>Undo</button>
+            <button id="trace-clear" class="tool-button" type="button" disabled>Clear</button>
+          </div>
+          <p id="trace-step" role="status">Choose an image above, then select Use current photo.</p>
+          <canvas hidden id="trace-canvas" class="report-photo" tabindex="0" aria-label="Mark the indicated point with a click or arrow keys and Enter" aria-describedby="trace-step"></canvas>
+          <p>Click or tap to place a mark. Keyboard users can move the crosshair with the arrow keys, hold Shift for larger steps and press Enter to place a point.</p>
+          <button id="trace-download" class="button button--secondary" type="button" disabled>Export tracing JSON</button>
+        </details>
       </section>
 
       <section
@@ -270,6 +290,35 @@
             <p id="assessment-intro">The local runtime will calculate illustrative measurements for Synthetic Sample A. Load a photo and explicitly detect its landmarks in the Shape Laboratory to measure a photo instead.</p>
           </div>
           <span id="assessment-status" class="state-label">Not run</span>
+        </section>
+
+        <section id="dense-panel" class="surface assessment-section" aria-labelledby="dense-title" hidden>
+          <div class="surface-head">
+            <div><p class="section-label">478 landmarks · image plane</p><h2 id="dense-title">Photo measurements</h2></div>
+            <button id="dense-export" class="button button--secondary" type="button">Export analysis JSON</button>
+          </div>
+          <p id="dense-screen" class="capture-note"></p>
+          <div class="photo-readings">
+            <figure>
+              <canvas id="dense-canvas" class="report-photo" aria-label="Selected spans on the original photo"></canvas>
+              <figcaption id="dense-description" aria-live="polite"></figcaption>
+            </figure>
+            <div>
+              <p class="section-label">Select a measurement to inspect its landmarks</p>
+              <div id="dense-metrics"></div>
+              <p class="guide-note">For context, <a href="https://www.qoves.com/insights/measurements/eye-spacing-ratio" target="_blank" rel="noreferrer">QOVES cites 0.30–0.38 for eye spacing</a>. This approximate guide has no role in population statistics or capture checks.</p>
+            </div>
+          </div>
+          <details class="report-tools">
+            <summary>Compare with a local reference cohort</summary>
+            <p>Use a <a href="./docs/PHOTO_MORPHOMETRICS.md">matching summary file</a> from your study. Only screened photos qualify. No empirical norms are bundled. You are responsible for verifying the source and measurement protocol.</p>
+            <div class="trace-controls">
+              <label for="reference-file">Reference JSON</label>
+              <input id="reference-file" type="file" accept=".json,application/json">
+              <button id="reference-clear" class="tool-button" type="button">Clear</button>
+            </div>
+            <div id="reference-results" role="status"></div>
+          </details>
         </section>
 
         <div class="assessment-grid">
@@ -322,8 +371,8 @@
             <h1>Explore the geometry <em>behind the report.</em></h1>
             <p>
               Select a simulated sample, load a de-identified 68×2 matrix, or explicitly extract
-              68 landmarks from the uploaded photo. This view compares geometry with simulated data;
-              the separate Assessment view reports observed frontal proportions.
+              a 478-point photo mesh. This view compares a 68-point subset with simulated data and
+              the Assessment view shows photo measurements and their landmarks.
             </p>
           </div>
           <div class="lab-readiness"><small>Analysis configuration</small><strong id="configuration-state">Waiting</strong></div>
@@ -346,13 +395,15 @@
                 <span id="photo-analysis-status" class="state-label">No photo</span>
               </div>
               <p>
-                Detect one face locally, sample a 68-point correspondence, run the same descriptive
-                shape calculation, and render a texture warp. Pixels are not uploaded.
+                Face the lens with a relaxed expression. The screen checks eye and mouth movement and requires estimated yaw, pitch and roll each below 3° in magnitude.
               </p>
+              <label class="capture-option"><input type="checkbox" id="distance-confirmed"> The photo was taken at least 1.5 m (5 ft) away.</label>
+              <label class="capture-option"><input type="checkbox" id="allow-exploration"> Show exploratory measurements if a check fails. Cohort comparison stays off.</label>
               <button id="analyze-photo-button" class="button button--secondary button--full" type="button" disabled>
                 Detect landmarks &amp; render warp <span aria-hidden="true">→</span>
               </button>
-              <small>Downloads and verifies a SHA-256-pinned MediaPipe model on first use. No blendshapes or personal attributes are requested.</small>
+              <p id="capture-feedback" role="status"></p>
+              <small>First use downloads a verified MediaPipe model. Movement coefficients and the pose transform stay local. These checks cannot correct camera perspective.</small>
             </section>
 
             <div class="divider"><span>or use research inputs</span></div>
@@ -786,12 +837,12 @@
         <h2 id="scope-title">Descriptive and local by design</h2>
         <p>
           The viewer is local. If you explicitly choose photo analysis, a content-verified face-landmark model
-          processes one image in browser memory and supplies coordinates to the same simulated-reference pipeline.
+          processes one image in browser memory. The lab uses simulated references. Screened photo measurements can also be compared with an aggregate file you supply.
         </p>
         <dl>
           <div><dt>Image transfer</dt><dd>None</dd></div>
           <div><dt>Photo processing</dt><dd>Opt-in, in browser</dd></div>
-          <div><dt>Reference data</dt><dd>Simulated</dd></div>
+          <div><dt>Built-in references</dt><dd>Simulated</dd></div>
           <div><dt>Output type</dt><dd>Descriptive geometry and warp</dd></div>
           <div><dt>Personal inference</dt><dd>None</dd></div>
         </dl>

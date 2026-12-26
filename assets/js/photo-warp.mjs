@@ -4,9 +4,8 @@
  * Local photo-landmark and piecewise-affine texture-warp utilities.
  *
  * Image pixels remain in the browser. MediaPipe is used only to locate one
- * dense face mesh; this adapter samples that mesh into the fixed 68-point
- * topology used by the descriptive Python engine. No blendshape, identity,
- * demographic, emotion, health, or appearance inference is requested.
+ * dense mesh. The photo screen uses the transform and six movement coefficients
+ * locally. Neither those raw signals nor the dense mesh enter exported reports.
  */
 
 export const MEDIAPIPE_VERSION = "1.0.1";
@@ -130,8 +129,8 @@ export async function loadLocalFaceLandmarker() {
         minFaceDetectionConfidence: 0.55,
         minFacePresenceConfidence: 0.55,
         minTrackingConfidence: 0.55,
-        outputFaceBlendshapes: false,
-        outputFacialTransformationMatrixes: false,
+        outputFaceBlendshapes: true,
+        outputFacialTransformationMatrixes: true,
       });
     })().catch((error) => {
       faceLandmarkerPromise = null;
@@ -183,7 +182,7 @@ export function createOrientedImageCanvas(image, rotationDegrees = 0, maximumDim
   return canvas;
 }
 
-export function denseMeshToDlib68(denseLandmarks, width, height) {
+function projectMesh(denseLandmarks, width, height) {
   if (!Array.isArray(denseLandmarks)) {
     throw new Error("The face landmarker did not return a dense landmark array.");
   }
@@ -195,8 +194,7 @@ export function denseMeshToDlib68(denseLandmarks, width, height) {
   if (![width, height].every((size) => Number.isSafeInteger(size) && size > 0)) {
     throw new Error("Image dimensions must be positive finite integers.");
   }
-  return MEDIAPIPE_TO_DLIB_68.map((meshIndex) => {
-    const point = denseLandmarks[meshIndex];
+  return denseLandmarks.map((point, meshIndex) => {
     const x = point.x * width;
     const y = point.y * height;
     if (!Number.isFinite(x) || !Number.isFinite(y)) {
@@ -204,6 +202,26 @@ export function denseMeshToDlib68(denseLandmarks, width, height) {
     }
     return [x, y];
   });
+}
+
+export function denseMeshToDlib68(denseLandmarks, width, height) {
+  const pixels = projectMesh(denseLandmarks, width, height);
+  return MEDIAPIPE_TO_DLIB_68.map((index) => pixels[index]);
+}
+
+const SCREEN_SIGNALS = [
+  "jawOpen", "mouthSmileLeft", "mouthSmileRight", "mouthPucker", "eyeBlinkLeft", "eyeBlinkRight",
+];
+
+function screenSignals(results) {
+  if (results?.length !== 1 || !Array.isArray(results[0]?.categories)) return null;
+  const signals = {};
+  for (const name of SCREEN_SIGNALS) {
+    const matches = results[0].categories.filter((item) => item?.categoryName === name);
+    if (matches.length !== 1 || !Number.isFinite(matches[0].score)) return null;
+    signals[name] = matches[0].score;
+  }
+  return signals;
 }
 
 export async function detectDlib68FromImage(faceLandmarker, imageSource) {
@@ -222,9 +240,23 @@ export async function detectDlib68FromImage(faceLandmarker, imageSource) {
   if (faces.length !== 1) {
     throw new Error("The local photo analysis requires exactly one visible face.");
   }
-  const landmarks = denseMeshToDlib68(faces[0], imageSource.width, imageSource.height);
+  const { width, height } = imageSource;
+  const points = projectMesh(faces[0], width, height);
+  if (points.length !== 478 || faces[0].some((point) => !Number.isFinite(point.z))) {
+    throw new Error("The photo report needs a complete 478-point face mesh with iris landmarks.");
+  }
+  const matrices = result.facialTransformationMatrixes;
+  const pose = matrices?.length === 1 ? matrices[0] : null;
+  const transform = pose?.rows === 4 && pose.columns === 4 && pose.data?.length === 16
+    ? Array.from(pose.data) : null;
   return {
-    landmarks,
+    landmarks: MEDIAPIPE_TO_DLIB_68.map((index) => points[index]),
+    capture: {
+      points,
+      transform,
+      expression: screenSignals(result.faceBlendshapes),
+      in_frame: points.every(([x, y]) => x >= 0 && y >= 0 && x <= width && y <= height),
+    },
     denseLandmarkCount: faces[0].length,
     detectedFaceCount: faces.length,
   };

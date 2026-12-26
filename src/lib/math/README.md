@@ -13,8 +13,9 @@ The preview renders those eight measurements and four further image-plane
 observations from the dense mesh: inner/outer eye span, two roll-relative eye
 corner angles, and lower-outline/cheek width. Each is an uncalibrated projected
 measurement with stated point indices and missingness. The lower-outline
-points are not anatomical Gonion. The Python frontal module and the 27-page
-GPA report keep their original eight-metric scope.
+points are not anatomical Gonion. The original Python frontal module keeps its eight measures.
+The separate [Pages photo analysis](../../../docs/PHOTO_MORPHOMETRICS.md)
+also measures these four along with five additional dense observations.
 
 `simulated-references.json` contains algorithm-generated method examples with
 sample sizes, seeds, engine version, and canonical mesh provenance. Keys `a`,

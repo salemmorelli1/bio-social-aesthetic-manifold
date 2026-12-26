@@ -122,6 +122,14 @@ test("dense image observations use eye and outline points without anatomical tar
     assert.ok(Math.abs((metric.value ?? NaN) - (rotatedValue ?? NaN)) < 1e-10, metric.key);
   }
 
+  const collapsed = mesh.slice();
+  collapsed[133] = collapsed[362];
+  collapsed[148] = collapsed[377];
+  const partial = assessDenseImageMeasurements(collapsed, 1000, 1000).metrics;
+  for (const key of ["intercanthal_to_outer_eye_span", "lower_outline_to_cheek_width"]) {
+    assert.equal(partial.find(m => m.key === key)?.value, null);
+  }
+
   mesh[263] = mesh[33];
   const missing = assessDenseImageMeasurements(mesh, 1000, 1000).metrics;
   assert.equal(missing.find((metric) => metric.key === "intercanthal_to_outer_eye_span")?.status, "unavailable");
